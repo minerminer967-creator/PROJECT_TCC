@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login - Sistema de Gestão</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="login-page">
+  <main class="login-box">
+    <h1>Sistema de Gestão</h1>
+    <p>Entre na sua conta</p>
+    <form id="login-form">
+      <label for="email">E-mail</label>
+      <input id="email" type="email" placeholder="Digite seu e-mail" required>
+      <label for="senha">Senha</label>
+      <input id="senha" type="password" placeholder="Digite sua senha" required>
+      <button type="submit">Entrar</button>
+      <p id="login-mensagem" class="mensagem" aria-live="polite"></p>
+    </form>
+  </main>
+  <script src="api.js"></script>
+  <script>
+    // Já logado? vai direto pro sistema.
+    if (getToken()) window.location.href = "ordens.html";
+
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById("login-mensagem");
+      msg.textContent = "";
+      try {
+        const dados = await api("/auth/login", {
+          metodo: "POST",
+          corpo: {
+            email: document.getElementById("email").value.trim(),
+            senha: document.getElementById("senha").value
+          }
+        });
+        salvarSessao(dados);
+        window.location.href = "ordens.html";
+      } catch (erro) {
+        msg.textContent = erro.message;
+      }
+    });
+  </script>
+</body>
+</html>

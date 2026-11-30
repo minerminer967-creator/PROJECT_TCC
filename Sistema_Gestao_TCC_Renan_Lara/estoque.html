@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Estoque - Sistema de Gestão</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="dashboard">
+  <aside class="menu"><h2>Sistema de Gestão</h2><nav>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="cadastros.html"MARCA_CAD>Cadastros</a>
+    <a href="ordens.html">Ordens de Serviço</a>
+    <a href="estoque.html" class="ativo">Estoque</a>
+    <a href="relatorios.html">Relatórios</a>
+    <a href="#" onclick="sair(); return false;">Sair</a>
+  </nav></aside>
+  <main class="conteudo">
+    <header class="topo"><h1>Estoque</h1><p>Peças disponíveis. Estoque baixo: 5 ou menos.</p></header>
+
+    <section class="formulario">
+      <h2>Nova Peça</h2>
+      <label for="p-nome">Nome</label><input id="p-nome" type="text" placeholder="Ex.: Fonte 65W Dell">
+      <label for="p-descricao">Descrição</label><input id="p-descricao" type="text" placeholder="Ex.: Fonte para notebook Dell">
+      <label for="p-preco">Preço (R$)</label><input id="p-preco" type="number" min="0" step="0.01" placeholder="Ex.: 250.00">
+      <label for="p-estoque">Quantidade em estoque</label><input id="p-estoque" type="number" min="0" step="1" placeholder="Ex.: 5">
+      <button id="botao-peca" type="button">Cadastrar peça</button>
+      <p id="msg-peca" class="mensagem" aria-live="polite"></p>
+    </section>
+
+    <section class="painel">
+      <div class="titulo-secao"><h2>Peças</h2></div>
+      <div id="lista-estoque" class="lista-cards"></div>
+    </section>
+  </main>
+</div>
+
+<script src="api.js"></script>
+<script>
+exigirLogin();
+
+function msg(texto, erro = false) {
+  const el = document.getElementById("msg-peca");
+  el.textContent = texto;
+  el.style.color = erro ? "#c0392b" : "#27ae60";
+}
+
+async function carregar() {
+  const pecas = await api("/pecas/");
+  const lista = document.getElementById("lista-estoque");
+  if (pecas.length === 0) {
+    lista.innerHTML = '<div class="estado-vazio"><span>📦</span><h3>Nenhuma peça cadastrada</h3></div>';
+    return;
+  }
+  lista.innerHTML = pecas.map(p => {
+    const baixo = Number(p.estoque) <= 5;
+    return `
+      <article class="estoque-card">
+        <h3>📦 ${escaparHTML(p.nome)}</h3>
+        <p>${escaparHTML(p.descricao)}</p>
+        <p>Preço: ${moeda(p.preco)}</p>
+        <p class="${baixo ? "status-baixo" : ""}">Quantidade disponível: ${Number(p.estoque)}${baixo ? " — Estoque baixo" : ""}</p>
+      </article>`;
+  }).join("");
+}
+
+document.getElementById("botao-peca").addEventListener("click", async () => {
+  const corpo = {
+    nome: document.getElementById("p-nome").value.trim(),
+    descricao: document.getElementById("p-descricao").value.trim(),
+    preco: Number(document.getElementById("p-preco").value),
+    estoque: Number(document.getElementById("p-estoque").value)
+  };
+  if (!corpo.nome || !corpo.descricao || document.getElementById("p-preco").value === "" ||
+      document.getElementById("p-estoque").value === "" || corpo.preco < 0 ||
+      !Number.isInteger(corpo.estoque) || corpo.estoque < 0) {
+    msg("Preencha nome, descrição, preço e uma quantidade inteira válida.", true); return;
+  }
+  try {
+    await api("/pecas/", { metodo: "POST", corpo });
+    msg("Peça cadastrada.");
+    ["p-nome", "p-descricao", "p-preco", "p-estoque"].forEach(i => document.getElementById(i).value = "");
+    await carregar();
+  } catch (e) { msg(e.message, true); }
+});
+
+carregar().catch(e => msg(e.message, true));
+</script>
+</body>
+</html>

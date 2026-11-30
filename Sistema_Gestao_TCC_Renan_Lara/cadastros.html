@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cadastros - Sistema de Gestão</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="dashboard">
+  <aside class="menu"><h2>Sistema de Gestão</h2><nav>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="cadastros.html" class="ativo">Cadastros</a>
+    <a href="ordens.html">Ordens de Serviço</a>
+    <a href="estoque.html"MARCA_EST>Estoque</a>
+    <a href="relatorios.html">Relatórios</a>
+    <a href="#" onclick="sair(); return false;">Sair</a>
+  </nav></aside>
+  <main class="conteudo">
+    <header class="topo"><h1>Cadastros</h1><p>Clientes e equipamentos.</p></header>
+
+    <section class="formulario">
+      <h2>Novo Cliente</h2>
+      <label for="c-nome">Nome</label><input id="c-nome" type="text" placeholder="Ex.: João da Silva">
+      <label for="c-email">E-mail</label><input id="c-email" type="email" placeholder="Ex.: joao@email.com">
+      <label for="c-telefone">Telefone</label><input id="c-telefone" type="text" placeholder="Ex.: 11999999999">
+      <label for="c-endereco">Endereço</label><input id="c-endereco" type="text" placeholder="Ex.: Rua A, 123">
+      <button id="botao-cliente" type="button">Cadastrar cliente</button>
+      <p id="msg-cliente" class="mensagem" aria-live="polite"></p>
+    </section>
+
+    <section class="formulario">
+      <h2>Novo Equipamento</h2>
+      <label for="e-cliente">Cliente</label><select id="e-cliente"></select>
+      <label for="e-nome">Equipamento</label><input id="e-nome" type="text" placeholder="Ex.: Notebook Dell">
+      <label for="e-descricao">Descrição</label><input id="e-descricao" type="text" placeholder="Ex.: Inspiron 15, cor preta">
+      <button id="botao-equipamento" type="button">Cadastrar equipamento</button>
+      <p id="msg-equipamento" class="mensagem" aria-live="polite"></p>
+    </section>
+
+    <section class="painel">
+      <div class="titulo-secao"><h2>Clientes</h2></div>
+      <div id="lista-clientes" class="lista-cards"></div>
+    </section>
+
+    <section class="painel">
+      <div class="titulo-secao"><h2>Equipamentos</h2></div>
+      <div id="lista-equipamentos" class="lista-cards"></div>
+    </section>
+  </main>
+</div>
+
+<script src="api.js"></script>
+<script>
+exigirLogin();
+
+let clientes = [];
+
+function msg(id, texto, erro = false) {
+  const el = document.getElementById(id);
+  el.textContent = texto;
+  el.style.color = erro ? "#c0392b" : "#27ae60";
+}
+
+function vazio(texto, icone) {
+  return '<div class="estado-vazio"><span>' + icone + '</span><h3>' + texto + '</h3></div>';
+}
+
+async function carregar() {
+  clientes = await api("/clientes/");
+  const equipamentos = await api("/equipamentos/");
+
+  document.getElementById("e-cliente").innerHTML =
+    '<option value="">Selecione o cliente</option>' +
+    clientes.map(c => '<option value="' + c.id + '">' + escaparHTML(c.nome) + '</option>').join("");
+
+  document.getElementById("lista-clientes").innerHTML = clientes.length === 0
+    ? vazio("Nenhum cliente cadastrado", "👤")
+    : clientes.map(c => `
+      <article class="produto-cadastrado">
+        <h3>${escaparHTML(c.nome)}</h3>
+        <p>📧 ${escaparHTML(c.email)}</p>
+        <p>📞 ${escaparHTML(c.telefone)}</p>
+      </article>`).join("");
+
+  document.getElementById("lista-equipamentos").innerHTML = equipamentos.length === 0
+    ? vazio("Nenhum equipamento cadastrado", "💻")
+    : equipamentos.map(e => {
+        const dono = clientes.find(c => c.id === e.cliente_id);
+        return `
+      <article class="produto-cadastrado">
+        <h3>${escaparHTML(e.nome)}</h3>
+        <p>👤 Cliente: ${escaparHTML(dono ? dono.nome : "#" + e.cliente_id)}</p>
+        <p>📝 ${escaparHTML(e.descricao)}</p>
+      </article>`;
+      }).join("");
+}
+
+document.getElementById("botao-cliente").addEventListener("click", async () => {
+  const corpo = {
+    nome: document.getElementById("c-nome").value.trim(),
+    email: document.getElementById("c-email").value.trim(),
+    telefone: document.getElementById("c-telefone").value.trim(),
+    endereco: document.getElementById("c-endereco").value.trim()
+  };
+  if (!corpo.nome || !corpo.email || !corpo.telefone || !corpo.endereco) {
+    msg("msg-cliente", "Preencha todos os campos.", true); return;
+  }
+  try {
+    await api("/clientes/", { metodo: "POST", corpo });
+    msg("msg-cliente", "Cliente cadastrado.");
+    ["c-nome", "c-email", "c-telefone", "c-endereco"].forEach(i => document.getElementById(i).value = "");
+    await carregar();
+  } catch (e) { msg("msg-cliente", e.message, true); }
+});
+
+document.getElementById("botao-equipamento").addEventListener("click", async () => {
+  const corpo = {
+    cliente_id: Number(document.getElementById("e-cliente").value),
+    nome: document.getElementById("e-nome").value.trim(),
+    descricao: document.getElementById("e-descricao").value.trim()
+  };
+  if (!corpo.cliente_id || !corpo.nome || !corpo.descricao) {
+    msg("msg-equipamento", "Selecione o cliente e preencha nome e descrição.", true); return;
+  }
+  try {
+    await api("/equipamentos/", { metodo: "POST", corpo });
+    msg("msg-equipamento", "Equipamento cadastrado.");
+    ["e-nome", "e-descricao"].forEach(i => document.getElementById(i).value = "");
+    await carregar();
+  } catch (e) { msg("msg-equipamento", e.message, true); }
+});
+
+carregar().catch(e => msg("msg-cliente", e.message, true));
+</script>
+</body>
+</html>

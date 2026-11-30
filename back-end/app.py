@@ -2,6 +2,7 @@ from flask import Flask
 from flask_cors import CORS
 from extensions import db, cors, jwt, bcrypt
 from config import Config
+from routes.ia import ia_bp
 
 
 def criacao_app():
@@ -24,6 +25,7 @@ def criacao_app():
     app.register_blueprint(equipamento_bp, url_prefix='/api/equipamentos')
     app.register_blueprint(os_bp, url_prefix='/api/ordens-servicos')
     app.register_blueprint(auth_bp, url_prefix='/api/auth')
+    app.register_blueprint(ia_bp, url_prefix='/api/ia')
 
     with app.app_context():
         db.create_all()
