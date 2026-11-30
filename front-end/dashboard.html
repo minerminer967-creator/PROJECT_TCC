@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard - Sistema de Gestão</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="dashboard">
+  <aside class="menu"><h2>Sistema de Gestão</h2><nav>
+    <a class="ativo" href="dashboard.html">Dashboard</a>
+    <a href="cadastros.html">Cadastros</a>
+    <a href="ordens.html">Ordens de Serviço</a>
+    <a href="estoque.html">Estoque</a>
+    <a href="relatorios.html">Relatórios</a>
+    <a href="#" onclick="sair(); return false;">Sair</a>
+  </nav></aside>
+  <main class="conteudo">
+    <header class="topo"><h1>Dashboard</h1><p id="saudacao"></p></header>
+
+    <section class="painel"><div class="titulo-secao"><h2>Indicadores</h2></div>
+      <div id="indicadores" class="lista-cards"></div>
+    </section>
+
+    <section class="painel"><div class="titulo-secao"><h2>Resumo dos últimos 30 dias (IA)</h2></div>
+      <div id="resumo-ia" class="lista-cards"></div>
+    </section>
+  </main>
+</div>
+<script src="api.js"></script>
+<script>
+exigirLogin();
+document.getElementById("saudacao").textContent = "Olá, " + (sessionStorage.getItem("nomeUsuario") || "");
+const ENCERRADOS = ["concluido", "entregue", "cancelado"];
+
+function card(titulo, valor) {
+  return `<article class="estoque-card"><h3>${titulo}</h3><p><strong>${valor}</strong></p></article>`;
+}
+
+(async () => {
+  try {
+    const [ordens, pecas, resumo] = await Promise.all([
+      api("/ordens-servicos/"), api("/pecas/"), api("/ia/resumo?dias=30")
+    ]);
+    const abertas = ordens.filter(o => !ENCERRADOS.includes(o.status)).length;
+    const recebido = ordens.filter(o => o.pago).reduce((s, o) => s + Number(o.valor || 0), 0);
+    const baixo = pecas.filter(p => p.estoque <= 2).length;
+
+    document.getElementById("indicadores").innerHTML =
+      card("🛠️ OS no total", ordens.length) +
+      card("📂 OS em aberto", abertas) +
+      card("💰 Recebido (pagas)", moeda(recebido)) +
+      card("⚠️ Peças com estoque baixo", baixo);
+
+    document.getElementById("resumo-ia").innerHTML =
+      `<article class="venda-card"><p>${escaparHTML(resumo.texto)}</p></article>`;
+  } catch (e) {
+    document.getElementById("indicadores").innerHTML = `<p class="mensagem" style="color:#c0392b">${escaparHTML(e.message)}</p>`;
+  }
+})();
+</script>
+</body>
+</html>
