@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ordens de Serviço - Sistema de Gestão</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="dashboard">
+  <aside class="menu"><h2>Sistema de Gestão</h2><nav>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="cadastros.html">Cadastros</a>
+    <a class="ativo" href="ordens.html">Ordens de Serviço</a>
+    <a href="estoque.html">Estoque</a>
+    <a href="relatorios.html">Relatórios</a>
+    <a href="#" onclick="sair(); return false;">Sair</a>
+  </nav></aside>
+
+  <main class="conteudo">
+    <header class="topo"><h1>Ordens de Serviço</h1><p id="saudacao"></p></header>
+
+    <section class="formulario">
+      <h2>Nova Ordem de Serviço</h2>
+      <label for="equipamento">Equipamento</label>
+      <select id="equipamento"><option value="">Carregando...</option></select>
+
+      <label for="problema">Problema relatado</label>
+      <input id="problema" type="text" placeholder="Ex.: Notebook não liga">
+
+      <div id="resultado-ia" class="mensagem"></div>
+
+      <button id="botao-ia" type="button">Classificar com IA</button>
+      <button id="botao-os" type="button">Abrir OS</button>
+      <p id="mensagem" class="mensagem" aria-live="polite"></p>
+    </section>
+
+    <section class="painel">
+      <div class="titulo-secao"><h2>Ordens cadastradas</h2></div>
+      <div id="lista-os" class="lista-cards"></div>
+    </section>
+  </main>
+</div>
+
+<script src="api.js"></script>
+<script>
+exigirLogin();
+document.getElementById("saudacao").textContent =
+  "Olá, " + (sessionStorage.getItem("nomeUsuario") || "") + " (" + (sessionStorage.getItem("perfil") || "") + ")";
+
+const STATUS = {
+  aguardando_diagnostico: "Aguardando diagnóstico",
+  em_manutencao: "Em manutenção",
+  aguardando_peca: "Aguardando peça",
+  concluido: "Concluído",
+  entregue: "Entregue",
+  cancelado: "Cancelado"
+};
+
+let equipamentos = [];
+let pecas = [];
+
+function mostrarMensagem(texto, erro = false) {
+  const el = document.getElementById("mensagem");
+  el.textContent = texto;
+  el.style.color = erro ? "#c0392b" : "#27ae60";
+}
+
+async function carregarBase() {
+  [equipamentos, pecas] = await Promise.all([api("/equipamentos/"), api("/pecas/")]);
+  const sel = document.getElementById("equipamento");
+  sel.innerHTML = '<option value="">Selecione o equipamento</option>' +
+    equipamentos.map(e => `<option value="${e.id}">#${e.id} - ${escaparHTML(e.nome)}</option>`).join("");
+}
+
+function nomeEquipamento(id) {
+  const e = equipamentos.find(x => x.id === id);
+  return e ? e.nome : "Equipamento #" + id;
+}
+
+async function carregarOrdens() {
+  const lista = document.getElementById("lista-os");
+  const ordens = await api("/ordens-servicos/");
+  if (ordens.length === 0) {
+    lista.innerHTML = '<div class="estado-vazio"><span>📭</span><h3>Nenhuma ordem cadastrada</h3></div>';
+    return;
+  }
+  lista.innerHTML = ordens.slice().reverse().map(o => `
+    <article class="produto-cadastrado">
+      <h3>OS #${o.id} - ${escaparHTML(nomeEquipamento(o.equipamento_id))}</h3>
+      <p>🛠️ Problema: ${escaparHTML(o.problema)}</p>
+      <p>📝 Diagnóstico: ${escaparHTML(o.diagnostico || "—")}</p>
+      <p>💰 Valor: ${moeda(o.valor)} ${o.pago ? "✅ Pago" : "⏳ Não pago"}</p>
+      <label>Status</label>
+      <select onchange="mudarStatus(${o.id}, this.value)">
+        ${Object.entries(STATUS).map(([k, v]) =>
+          `<option value="${k}" ${k === o.status ? "selected" : ""}>${v}</option>`).join("")}
+      </select>
+      <label>Peça usada</label>
+      <select onchange="vincularPeca(${o.id}, this.value)">
+        <option value="">${o.peca_id ? "" : "Nenhuma"}</option>
+        ${pecas.map(p => `<option value="${p.id}" ${p.id === o.peca_id ? "selected" : ""}>
+          ${escaparHTML(p.nome)} (estoque: ${p.estoque})</option>`).join("")}
+      </select>
+      <button type="button" onclick="editarDiagnostico(${o.id})">Diagnóstico / valor</button>
+      <button type="button" onclick="alternarPago(${o.id}, ${o.pago ? "false" : "true"})">
+        ${o.pago ? "Marcar como não pago" : "Marcar como pago"}</button>
+    </article>`).join("");
+}
+
+async function atualizar(id, corpo, sucesso) {
+  try {
+    await api("/ordens-servicos/" + id, { metodo: "PUT", corpo });
+    mostrarMensagem(sucesso);
+  } catch (e) {
+    mostrarMensagem(e.message, true);
+  }
+  await recarregar();   // recarrega sempre: estoque/estado voltam ao real mesmo em caso de erro
+}
+
+function mudarStatus(id, status) { atualizar(id, { status }, "Status atualizado."); }
+function vincularPeca(id, pecaId) { if (pecaId) atualizar(id, { peca_id: Number(pecaId) }, "Peça vinculada (estoque -1)."); }
+function alternarPago(id, pago) { atualizar(id, { pago }, "Pagamento atualizado."); }
+
+function editarDiagnostico(id) {
+  const diagnostico = prompt("Diagnóstico:");
+  if (diagnostico === null) return;
+  const valor = prompt("Valor total (R$):");
+  if (valor === null) return;
+  const numero = Number(String(valor).replace(",", "."));
+  if (!Number.isFinite(numero) || numero < 0) { alert("Valor inválido."); return; }
+  atualizar(id, { diagnostico, valor: numero }, "OS atualizada.");
+}
+
+async function recarregar() {
+  pecas = await api("/pecas/");
+  await carregarOrdens();
+}
+
+// ---- IA ----
+document.getElementById("botao-ia").addEventListener("click", async () => {
+  const texto = document.getElementById("problema").value.trim();
+  const box = document.getElementById("resultado-ia");
+  if (!texto) { box.textContent = "Descreva o problema primeiro."; return; }
+  try {
+    const r = await api("/ia/classificar", { metodo: "POST", corpo: { texto } });
+    box.textContent = `🤖 ${r.categoria} / ${r.problema_provavel} — prioridade ${r.prioridade}` +
+      (r.servico_sugerido ? ` — sugestão: ${r.servico_sugerido}` : "");
+  } catch (e) { box.textContent = e.message; }
+});
+
+// ---- criar OS ----
+document.getElementById("botao-os").addEventListener("click", async () => {
+  const equipamento_id = Number(document.getElementById("equipamento").value);
+  const problema = document.getElementById("problema").value.trim();
+  if (!equipamento_id || !problema) { mostrarMensagem("Selecione o equipamento e descreva o problema.", true); return; }
+  try {
+    const r = await api("/ordens-servicos/", { metodo: "POST", corpo: { equipamento_id, problema } });
+    mostrarMensagem("OS #" + r.id + " aberta.");
+    document.getElementById("problema").value = "";
+    document.getElementById("resultado-ia").textContent = "";
+    await carregarOrdens();
+  } catch (e) { mostrarMensagem(e.message, true); }
+});
+
+(async () => {
+  try { await carregarBase(); await carregarOrdens(); }
+  catch (e) { mostrarMensagem(e.message, true); }
+})();
+</script>
+</body>
+</html>
