@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Relatórios - Sistema de Gestão</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="dashboard">
+  <aside class="menu"><h2>Sistema de Gestão</h2><nav>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="cadastros.html">Cadastros</a>
+    <a href="ordens.html">Ordens de Serviço</a>
+    <a href="estoque.html">Estoque</a>
+    <a class="ativo" href="relatorios.html">Relatórios</a>
+    <a href="#" onclick="sair(); return false;">Sair</a>
+  </nav></aside>
+  <main class="conteudo">
+    <header class="topo"><h1>Relatórios</h1><p>Resumo gerado pela IA a partir das ordens de serviço.</p></header>
+
+    <section class="formulario">
+      <label for="dias">Período</label>
+      <select id="dias">
+        <option value="7">Últimos 7 dias</option>
+        <option value="30" selected>Últimos 30 dias</option>
+        <option value="90">Últimos 90 dias</option>
+        <option value="365">Último ano</option>
+      </select>
+    </section>
+
+    <section class="painel"><div class="titulo-secao"><h2>Resumo</h2></div><div id="resumo" class="lista-cards"></div></section>
+    <section class="painel"><div class="titulo-secao"><h2>Peças com estoque baixo</h2></div><div id="estoque-baixo" class="lista-cards"></div></section>
+  </main>
+</div>
+<script src="api.js"></script>
+<script>
+exigirLogin();
+const NOMES_STATUS = {
+  aguardando_diagnostico: "Aguardando diagnóstico", em_manutencao: "Em manutenção",
+  aguardando_peca: "Aguardando peça", concluido: "Concluído", entregue: "Entregue", cancelado: "Cancelado"
+};
+const lista = obj => Object.entries(obj).map(([k, v]) => `<p>${escaparHTML(NOMES_STATUS[k] || k)}: ${v}</p>`).join("") || "<p>—</p>";
+
+async function carregarResumo() {
+  const el = document.getElementById("resumo");
+  try {
+    const r = await api("/ia/resumo?dias=" + document.getElementById("dias").value);
+    el.innerHTML = `
+      <article class="venda-card"><h3>📝 Texto</h3><p>${escaparHTML(r.texto)}</p></article>
+      <article class="estoque-card"><h3>Por área</h3>${lista(r.por_categoria)}</article>
+      <article class="estoque-card"><h3>Por status</h3>${lista(r.por_status)}</article>
+      <article class="estoque-card"><h3>Problemas mais comuns</h3>
+        ${r.problemas_mais_comuns.map(p => `<p>${escaparHTML(p.problema)}: ${p.quantidade}</p>`).join("") || "<p>—</p>"}</article>
+      <article class="estoque-card"><h3>Prioridade alta em aberto</h3><p><strong>${r.prioridade_alta_abertas}</strong></p></article>`;
+  } catch (e) { el.innerHTML = `<p class="mensagem" style="color:#c0392b">${escaparHTML(e.message)}</p>`; }
+}
+
+async function carregarEstoqueBaixo() {
+  const el = document.getElementById("estoque-baixo");
+  try {
+    const baixos = (await api("/pecas/")).filter(p => p.estoque <= 2);
+    el.innerHTML = baixos.length === 0
+      ? '<div class="estado-vazio"><span>✅</span><h3>Nenhuma peça com estoque baixo</h3></div>'
+      : baixos.map(p => `<article class="estoque-card"><h3>${escaparHTML(p.nome)}</h3>
+          <p class="status-baixo">Em estoque: ${p.estoque}</p></article>`).join("");
+  } catch (e) { el.innerHTML = `<p class="mensagem" style="color:#c0392b">${escaparHTML(e.message)}</p>`; }
+}
+
+document.getElementById("dias").addEventListener("change", carregarResumo);
+carregarResumo();
+carregarEstoqueBaixo();
+</script>
+</body>
+</html>
